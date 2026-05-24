@@ -146,14 +146,39 @@
     <div id="panel-forest" class="panel active">
       <div class="sec-titulo">Forest Plot &mdash; Sensibilidad y Especificidad por Estrato CD4</div>
       <div class="sec-sub">Estimaciones puntuales con IC 95% Wilson. Diamante = estimación puntual · Barras horizontales = IC 95%.</div>
-      <div class="nota-dl">💡 Para descargar como imagen: <strong>Ctrl+P</strong> → "Guardar como PDF" · Para cada gráfico de barras usa el botón <strong>↓ PNG</strong> correspondiente.</div>
-      <div style="font-size:10px;color:var(--tinta3);display:flex;gap:12px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
-        <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:22px;height:3px;background:var(--azul);border-radius:1px"></span>Sensibilidad</span>
-        <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:22px;height:3px;background:var(--rojo);border-radius:1px"></span>Especificidad</span>
-        <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:8px;height:8px;background:var(--azul);transform:rotate(45deg)"></span>Estimación puntual</span>
-        <span style="color:var(--tinta3);font-size:10px">Escala 0–100%</span>
+
+      <!-- CONTROLES: filtro estratos + botones descarga -->
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px">
+
+        <!-- Filtro de estratos -->
+        <div style="background:#fff;border:.5px solid var(--linea2);border-radius:6px;padding:10px 14px;min-width:220px;">
+          <div style="font-size:10px;font-weight:700;color:var(--tinta3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+            <span>Estratos visibles</span>
+            <span style="display:flex;gap:6px">
+              <button onclick="selTodos(true)" style="font-size:10px;color:var(--azul);background:none;border:none;cursor:pointer;padding:0;text-decoration:underline">Todos</button>
+              <button onclick="selTodos(false)" style="font-size:10px;color:var(--tinta3);background:none;border:none;cursor:pointer;padding:0;text-decoration:underline">Ninguno</button>
+            </span>
+          </div>
+          <div id="forest-checks" style="display:flex;flex-direction:column;gap:5px"></div>
+        </div>
+
+        <!-- Botones descarga + leyenda -->
+        <div style="display:flex;flex-direction:column;gap:10px;justify-content:flex-start">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn-dl" onclick="descargarForestPNG()" style="font-weight:600;background:var(--azul);color:#fff;border-color:var(--azul);padding:7px 16px">↓ Descargar PNG</button>
+            <button class="btn-dl" onclick="descargarForestPDF()" style="font-weight:600;background:var(--rojo);color:#fff;border-color:var(--rojo);padding:7px 16px">↓ Descargar PDF</button>
+          </div>
+          <div style="font-size:10px;color:var(--tinta3);display:flex;gap:14px;flex-wrap:wrap;margin-top:2px">
+            <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:20px;height:3px;background:var(--azul);border-radius:1px"></span>Sensibilidad</span>
+            <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:20px;height:3px;background:var(--rojo);border-radius:1px"></span>Especificidad</span>
+            <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:8px;height:8px;background:var(--azul);transform:rotate(45deg)"></span>Estimación puntual</span>
+            <span>Escala 0–100%</span>
+          </div>
+        </div>
       </div>
-      <div style="font-size:9px;color:var(--tinta3);display:grid;grid-template-columns:195px 85px 1fr 1fr;padding:4px 0;border-bottom:1px solid var(--linea2);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px">
+
+      <!-- Encabezado columnas -->
+      <div id="forest-header" style="font-size:9px;color:var(--tinta3);display:grid;grid-template-columns:195px 85px 1fr 1fr;padding:4px 0;border-bottom:1px solid var(--linea2);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px">
         <div style="padding:0 6px">Prueba</div><div style="padding:0 6px">n / Prev</div>
         <div style="padding:0 6px">Sensibilidad (IC 95%)</div><div style="padding:0 6px">Especificidad (IC 95%)</div>
       </div>
@@ -346,6 +371,39 @@ function verPanel(id, btn){
 }
 
 // ---- FOREST PLOT ----
+
+// Estado de checkboxes (todos activos por defecto)
+const forestActivos = {};
+ESTRATOS.forEach(g => forestActivos[g] = true);
+
+function iniciarCheckboxes(){
+  const cont = document.getElementById('forest-checks');
+  if(!cont) return;
+  cont.innerHTML = ESTRATOS.map(g => `
+    <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:12px;color:var(--tinta)">
+      <input type="checkbox" id="chk-${g.replace(/[^a-z0-9]/gi,'_')}"
+        ${forestActivos[g]?'checked':''}
+        onchange="toggleEstrato('${g}',this.checked)"
+        style="width:13px;height:13px;cursor:pointer;accent-color:var(--azul)">
+      <span style="flex:1">${g}</span>
+      <span style="font-family:var(--mono);font-size:10px;color:var(--tinta3)">n=${ESTRATO_N[g]}</span>
+    </label>`).join('');
+}
+
+function toggleEstrato(g, activo){
+  forestActivos[g] = activo;
+  dibujarForest();
+}
+
+function selTodos(val){
+  ESTRATOS.forEach(g=>{
+    forestActivos[g]=val;
+    const el=document.getElementById('chk-'+g.replace(/[^a-z0-9]/gi,'_'));
+    if(el) el.checked=val;
+  });
+  dibujarForest();
+}
+
 function barraForest(val,lo,hi,color){
   const lp=lo*100,hp=hi*100,vp=val*100,cw=hp-lp;
   return `<div style="position:relative;height:16px;width:100%">
@@ -360,10 +418,9 @@ function barraForest(val,lo,hi,color){
 function dibujarForest(){
   let h='';
   ESTRATOS.forEach(g=>{
-    const esNuevo = ESTRATO_NUEVO[g];
+    if(!forestActivos[g]) return;
     h+=`<div class="forest-grupo">
       <span>${g}</span>
-      ${esNuevo?`<span style="font-size:9px;background:#1a4a8a18;border:.5px solid #1a4a8a55;border-radius:3px;padding:1px 5px;color:#1a4a8a;font-family:monospace">★ NUEVO</span>`:''}
       <span style="font-weight:400;color:var(--tinta3);font-size:10px">n = ${ESTRATO_N[g]}</span>
     </div>`;
     PRUEBAS.forEach(p=>{
@@ -384,7 +441,193 @@ function dibujarForest(){
       </div>`;
     });
   });
+  if(!h) h=`<div style="padding:30px;text-align:center;color:var(--tinta3);font-size:12px">Selecciona al menos un estrato para visualizar.</div>`;
   document.getElementById('forest-container').innerHTML=h;
+}
+
+// ---- DESCARGA FOREST COMO CANVAS (PNG / PDF) ----
+function forestACanvas(callback){
+  const header = document.getElementById('forest-header');
+  const container = document.getElementById('forest-container');
+  const leyenda = document.querySelector('#panel-forest .sec-titulo');
+
+  // Capturar el bloque completo del forest
+  const titulo = 'Forest Plot — Sensibilidad y Especificidad por Estrato CD4';
+  const subtit  = 'Estimaciones puntuales con IC 95% Wilson.  ■ Sensibilidad (azul)  ■ Especificidad (rojo)';
+
+  // Recopilar filas de datos de lo que está visible
+  const filas = [];
+  const estratosVisibles = ESTRATOS.filter(g=>forestActivos[g]);
+  estratosVisibles.forEach(g=>{
+    filas.push({tipo:'grupo', texto: g + '   (n=' + ESTRATO_N[g] + ')', prev: null});
+    PRUEBAS.forEach(p=>{
+      const r=DATOS[g][p]; if(!r)return;
+      filas.push({tipo:'fila', prueba:ETIQ[p], combo:p.includes('_'),
+        n:r.n, prev:r.prevalence,
+        sens:r.sensitivity, sensLo:r.sensitivity_ci[0], sensHi:r.sensitivity_ci[1],
+        spec:r.specificity, specLo:r.specificity_ci[0], specHi:r.specificity_ci[1]});
+    });
+  });
+
+  const ROW_H = 22;
+  const HEADER_H = 70;
+  const canvasH = HEADER_H + filas.length * ROW_H + 20;
+  const canvasW = 900;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasW * 2;   // retina
+  canvas.height = canvasH * 2;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2,2);
+
+  // Fondo blanco
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0,0,canvasW,canvasH);
+
+  // Título
+  ctx.fillStyle = '#1a1a1a';
+  ctx.font = 'bold 13px Segoe UI, Arial, sans-serif';
+  ctx.fillText(titulo, 12, 22);
+  ctx.fillStyle = '#73726c';
+  ctx.font = '10px Segoe UI, Arial, sans-serif';
+  ctx.fillText(subtit, 12, 38);
+
+  // Leyenda visual
+  const leyY = 52;
+  ctx.fillStyle='#1a4a8a'; ctx.fillRect(12,leyY-7,20,3);
+  ctx.fillStyle='#1a1a1a'; ctx.font='10px Segoe UI,Arial,sans-serif';
+  ctx.fillText('Sensibilidad',35,leyY);
+  ctx.fillStyle='#7a2040'; ctx.fillRect(130,leyY-7,20,3);
+  ctx.fillStyle='#1a1a1a'; ctx.fillText('Especificidad',153,leyY);
+
+  // Separador
+  ctx.strokeStyle='#d0cec8'; ctx.lineWidth=0.5;
+  ctx.beginPath(); ctx.moveTo(0,62); ctx.lineTo(canvasW,62); ctx.stroke();
+
+  // Encabezados columnas
+  ctx.fillStyle='#73726c'; ctx.font='bold 9px Segoe UI,Arial,sans-serif';
+  const COL = {test:12, n:200, sens:290, spec:595};
+  ctx.fillText('PRUEBA', COL.test, 76);
+  ctx.fillText('n / PREV', COL.n, 76);
+  ctx.fillText('SENSIBILIDAD (IC 95%)', COL.sens, 76);
+  ctx.fillText('ESPECIFICIDAD (IC 95%)', COL.spec, 76);
+
+  ctx.strokeStyle='#d0cec8'; ctx.lineWidth=0.5;
+  ctx.beginPath(); ctx.moveTo(0,80); ctx.lineTo(canvasW,80); ctx.stroke();
+
+  // Filas
+  let y = HEADER_H;
+  filas.forEach((f,idx)=>{
+    if(f.tipo==='grupo'){
+      ctx.fillStyle='#f2f0ec';
+      ctx.fillRect(0, y, canvasW, ROW_H);
+      ctx.fillStyle='#1a1a1a'; ctx.font='bold 10px Segoe UI,Arial,sans-serif';
+      ctx.fillText(f.texto.toUpperCase(), 10, y+14);
+    } else {
+      if(idx%2===0){ctx.fillStyle='#fafaf8';ctx.fillRect(0,y,canvasW,ROW_H);}
+      const barW = 270; // largura zona barra
+      const barX0 = COL.sens;
+
+      // Nombre prueba
+      ctx.fillStyle = f.combo?'#73726c':'#1a1a1a';
+      ctx.font = f.combo?'italic 10px Segoe UI,Arial':'10px Segoe UI,Arial';
+      ctx.fillText(f.prueba, f.combo?COL.test+10:COL.test, y+14);
+
+      // n / prev
+      ctx.fillStyle='#3d3d3a'; ctx.font='10px Courier New,monospace';
+      ctx.fillText(f.n+' / '+(f.prev*100).toFixed(0)+'%', COL.n, y+14);
+
+      // ---- Barra SENSIBILIDAD ----
+      const sBarW = 220;
+      const sX0 = COL.sens;
+      const midY = y + ROW_H/2;
+      // línea base
+      ctx.strokeStyle='#e8e6e0'; ctx.lineWidth=0.5;
+      ctx.beginPath(); ctx.moveTo(sX0,midY); ctx.lineTo(sX0+sBarW,midY); ctx.stroke();
+      // CI bar
+      const sLoPx = sX0 + f.sensLo*sBarW;
+      const sHiPx = sX0 + f.sensHi*sBarW;
+      ctx.fillStyle='rgba(26,74,138,0.25)';
+      ctx.fillRect(sLoPx, midY-2, sHiPx-sLoPx, 4);
+      // ticks
+      ctx.strokeStyle='#1a4a8a'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.moveTo(sLoPx,midY-5); ctx.lineTo(sLoPx,midY+5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sHiPx,midY-5); ctx.lineTo(sHiPx,midY+5); ctx.stroke();
+      // diamante
+      const sDiaPx = sX0 + f.sens*sBarW;
+      ctx.fillStyle='#1a4a8a';
+      ctx.save(); ctx.translate(sDiaPx,midY); ctx.rotate(Math.PI/4);
+      ctx.fillRect(-4,-4,8,8); ctx.restore();
+      // valor texto
+      ctx.fillStyle='#1a1a1a'; ctx.font='9px Courier New,monospace';
+      ctx.fillText((f.sens*100).toFixed(1)+'% ['+(f.sensLo*100).toFixed(1)+'–'+(f.sensHi*100).toFixed(1)+']', sX0+sBarW+6, midY+4);
+
+      // ---- Barra ESPECIFICIDAD ----
+      const spBarW = 220;
+      const spX0 = COL.spec;
+      ctx.strokeStyle='#e8e6e0'; ctx.lineWidth=0.5;
+      ctx.beginPath(); ctx.moveTo(spX0,midY); ctx.lineTo(spX0+spBarW,midY); ctx.stroke();
+      const spLoPx = spX0 + f.specLo*spBarW;
+      const spHiPx = spX0 + f.specHi*spBarW;
+      ctx.fillStyle='rgba(122,32,64,0.22)';
+      ctx.fillRect(spLoPx, midY-2, spHiPx-spLoPx, 4);
+      ctx.strokeStyle='#7a2040'; ctx.lineWidth=1.5;
+      ctx.beginPath(); ctx.moveTo(spLoPx,midY-5); ctx.lineTo(spLoPx,midY+5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(spHiPx,midY-5); ctx.lineTo(spHiPx,midY+5); ctx.stroke();
+      const spDiaPx = spX0 + f.spec*spBarW;
+      ctx.fillStyle='#7a2040';
+      ctx.save(); ctx.translate(spDiaPx,midY); ctx.rotate(Math.PI/4);
+      ctx.fillRect(-4,-4,8,8); ctx.restore();
+      ctx.fillStyle='#1a1a1a'; ctx.font='9px Courier New,monospace';
+      // No hay espacio para texto spec al lado; ya está el valor en el HTML
+    }
+    // línea separadora
+    ctx.strokeStyle='#e8e6e0'; ctx.lineWidth=0.4;
+    ctx.beginPath(); ctx.moveTo(0,y+ROW_H); ctx.lineTo(canvasW,y+ROW_H); ctx.stroke();
+    y += ROW_H;
+  });
+
+  callback(canvas);
+}
+
+function descargarForestPNG(){
+  forestACanvas(canvas=>{
+    const a=document.createElement('a');
+    a.download='forest_plot_TB.png';
+    a.href=canvas.toDataURL('image/png',1.0);
+    a.click();
+  });
+}
+
+function descargarForestPDF(){
+  forestACanvas(canvas=>{
+    const imgData = canvas.toDataURL('image/png',1.0);
+    // Abrir en nueva ventana con la imagen para imprimir como PDF
+    const w = window.open('','_blank');
+    w.document.write(`<!DOCTYPE html><html><head><title>Forest Plot TB</title>
+    <style>
+      body{margin:0;padding:20px;font-family:'Segoe UI',Arial,sans-serif;background:#fff;}
+      img{max-width:100%;height:auto;display:block;margin:0 auto;}
+      h2{font-size:14px;font-weight:700;color:#1a1a1a;margin-bottom:8px;text-align:center;}
+      .sub{font-size:11px;color:#73726c;text-align:center;margin-bottom:16px;}
+      @media print{
+        body{padding:10px;}
+        .no-print{display:none;}
+        img{max-width:100%;page-break-inside:avoid;}
+      }
+    </style></head><body>
+    <h2>Forest Plot — Rendimiento Diagnóstico TB · Pacientes VIH por Estrato CD4</h2>
+    <div class="sub">Sensibilidad y Especificidad con IC 95% Wilson · Gold Standard: Cultivo MTBC</div>
+    <img src="${imgData}" alt="Forest Plot">
+    <div class="no-print" style="margin-top:20px;text-align:center;">
+      <button onclick="window.print()" style="padding:10px 24px;font-size:13px;background:#1a4a8a;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600">
+        🖨️ Imprimir / Guardar como PDF
+      </button>
+      <p style="font-size:11px;color:#73726c;margin-top:8px">En el diálogo de impresión selecciona "Guardar como PDF"</p>
+    </div>
+    </body></html>`);
+    w.document.close();
+  });
 }
 
 // ---- ROC ----
@@ -660,6 +903,7 @@ function dibujarInsights(){
 }
 
 // ---- INICIO ----
+iniciarCheckboxes();
 dibujarForest();
 construirTabla();
 </script>
