@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rendimiento Diagnóstico TB — Pacientes VIH por Estrato CD4</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --tinta:#1a1a1a;--tinta2:#3d3d3a;--tinta3:#73726c;
+    --linea:#e8e6e0;--linea2:#d0cec8;
+    --fondo:#faf9f7;--fondo2:#f2f0ec;
+    --azul:#1a4a8a;--verde:#0f6e56;--rojo:#8b1a1a;--ocre:#7a5c00;
+    --morado:#4a2d7a;--teal:#1a7a6e;--naranja:#8b3a00;
+    --mono:'Courier New',monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Segoe UI',Arial,sans-serif;background:var(--fondo);color:var(--tinta);font-size:13px;line-height:1.5;}
+
+  /* CABECERA */
+  .header{border-bottom:1px solid var(--linea2);padding:16px 24px 12px;background:#fff;}
+  .header-top{display:flex;align-items:baseline;gap:14px;margin-bottom:4px;flex-wrap:wrap;}
+  .header h1{font-size:15px;font-weight:700;color:var(--tinta);}
+  .badge{display:inline-block;background:var(--fondo2);border:.5px solid var(--linea2);border-radius:3px;padding:1px 7px;font-size:10px;font-family:var(--mono);color:var(--tinta3);}
+  .header-sub{font-size:12px;color:var(--tinta3);}
+
+  /* BARRA ESTADÍSTICAS */
+  .stats-bar{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--linea);background:#fff;}
+  .stat-cell{flex:1;min-width:110px;padding:10px 14px;border-right:1px solid var(--linea);}
+  .stat-label{font-size:10px;color:var(--tinta3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;}
+  .stat-value{font-size:18px;font-weight:700;color:var(--tinta);font-family:var(--mono);}
+  .stat-sub{font-size:10px;color:var(--tinta3);margin-top:1px;}
+
+  /* NAV */
+  .nav{display:flex;flex-wrap:wrap;border-bottom:2px solid var(--linea2);background:#fff;padding:0 14px;}
+  .nav-btn{padding:9px 13px;font-size:12px;color:var(--tinta3);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;white-space:nowrap;transition:color .15s;}
+  .nav-btn:hover{color:var(--tinta);}
+  .nav-btn.active{color:var(--azul);border-bottom-color:var(--azul);font-weight:700;}
+
+  /* CONTENIDO */
+  .content{padding:20px 22px;}
+  .panel{display:none;}.panel.active{display:block;}
+  .sec-titulo{font-size:12px;font-weight:700;color:var(--tinta);margin-bottom:7px;padding-bottom:5px;border-bottom:.5px solid var(--linea);}
+  .sec-sub{font-size:11px;color:var(--tinta3);margin-bottom:13px;}
+
+  /* CONTROLES */
+  .controles{display:flex;gap:8px;margin-bottom:13px;flex-wrap:wrap;align-items:center;}
+  select,input[type=text]{font-size:12px;padding:5px 8px;border:.5px solid var(--linea2);border-radius:4px;background:#fff;color:var(--tinta);outline:none;cursor:pointer;}
+  .btn-dl{padding:5px 12px;font-size:11px;border:.5px solid var(--linea2);border-radius:4px;background:#fff;cursor:pointer;color:var(--tinta2);transition:all .15s;}
+  .btn-dl:hover{background:var(--fondo2);border-color:var(--azul);color:var(--azul);}
+
+  /* TARJETA */
+  .tarjeta{background:#fff;border:.5px solid var(--linea2);border-radius:6px;padding:15px;margin-bottom:15px;}
+  .dos-col{display:grid;grid-template-columns:1fr 1fr;gap:15px;}
+  @media(max-width:700px){.dos-col{grid-template-columns:1fr;}}
+  .chart-wrap{position:relative;width:100%;}
+
+  /* FOREST PLOT */
+  .forest-grupo{background:var(--fondo2);border-top:1px solid var(--linea2);padding:5px 8px;font-size:10px;font-weight:700;color:var(--tinta);text-transform:uppercase;letter-spacing:.06em;margin:5px 0 0;display:flex;gap:10px;align-items:center;}
+  .forest-fila{display:grid;grid-template-columns:195px 85px 1fr 1fr;gap:0;border-bottom:.5px solid var(--linea);padding:3px 0;align-items:center;transition:background .1s;}
+  .forest-fila:hover{background:#f5f3ef;}
+  .forest-col{padding:2px 6px;font-size:11px;}
+  .forest-col.nombre{font-weight:700;}
+  .forest-col.combo{color:var(--tinta3);font-style:italic;}
+  .forest-col.num{font-family:var(--mono);font-size:10px;color:var(--tinta2);}
+
+  /* HEATMAP */
+  .hm-tabla{border-collapse:collapse;width:100%;font-size:11px;}
+  .hm-tabla th{padding:5px 8px;font-size:10px;color:var(--tinta3);border-bottom:1px solid var(--linea2);text-align:center;white-space:nowrap;font-weight:700;}
+  .hm-tabla td{padding:4px 6px;text-align:center;font-family:var(--mono);font-size:11px;border-bottom:.5px solid var(--linea);}
+  .hm-etiq{text-align:left!important;font-family:inherit!important;}
+  .hm-grupo td{background:var(--fondo2);font-weight:700;font-size:10px;color:var(--tinta3);text-align:left;padding:4px 8px;letter-spacing:.04em;text-transform:uppercase;}
+
+  /* MATRIZ CONFUSIÓN */
+  .cm-celda{width:85px;height:75px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:4px;}
+  .cm-val{font-size:24px;font-weight:700;}
+  .cm-etiq{font-size:10px;margin-top:3px;}
+
+  /* TABLA */
+  .tabla-datos{width:100%;border-collapse:collapse;font-size:11px;}
+  .tabla-datos th{padding:6px 8px;text-align:left;font-weight:700;font-size:10px;color:var(--tinta3);border-bottom:1px solid var(--linea2);cursor:pointer;white-space:nowrap;user-select:none;}
+  .tabla-datos th:hover{color:var(--tinta);}
+  .tabla-datos td{padding:5px 8px;border-bottom:.5px solid var(--linea);font-family:var(--mono);font-size:11px;}
+  .tabla-datos tr:hover td{background:var(--fondo2);}
+
+  /* LEYENDA */
+  .leyenda-fila{display:flex;gap:13px;flex-wrap:wrap;margin-bottom:11px;}
+  .leyenda-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--tinta2);}
+  .leyenda-punto{width:10px;height:10px;border-radius:2px;flex-shrink:0;}
+
+  /* INSIGHTS */
+  .insight{background:#fff;border:.5px solid var(--linea2);border-radius:6px;padding:13px 15px;margin-bottom:9px;border-left:3px solid var(--azul);}
+  .insight-titulo{font-size:12px;font-weight:700;color:var(--tinta);margin-bottom:4px;}
+  .insight-cuerpo{font-size:12px;color:var(--tinta2);line-height:1.65;}
+  .i-stat{font-family:var(--mono);color:var(--azul);font-weight:700;}
+  .i-warn{border-left-color:var(--rojo);}
+  .i-pos{border-left-color:var(--verde);}
+  .i-neu{border-left-color:var(--ocre);}
+
+  /* NOTA */
+  .nota-dl{font-size:11px;color:var(--tinta3);margin:8px 0 14px;padding:8px 12px;background:#f5f3ef;border-radius:4px;border-left:2px solid var(--ocre);}
+
+  /* BADGE NUEVO */
+  .badge-nuevo{display:inline-block;background:#1a4a8a18;border:.5px solid #1a4a8a55;border-radius:3px;padding:1px 5px;font-size:9px;font-family:var(--mono);color:var(--azul);margin-left:4px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- CABECERA -->
+  <div class="header">
+    <div class="header-top">
+      <h1>Rendimiento Diagnóstico TB &mdash; Pacientes VIH por Estrato CD4</h1>
+      <span class="badge">Gold Standard: CULTIVO MTBC</span>
+      <span class="badge">IC 95% Wilson</span>
+    </div>
+    <div class="header-sub">LAM &middot; GeneXpert (XPERT) &middot; Baciloscopía (BAC1) &middot; Combinaciones &middot; 6 estratos CD4</div>
+  </div>
+
+  <!-- ESTADÍSTICAS GLOBALES -->
+  <div class="stats-bar">
+    <div class="stat-cell"><div class="stat-label">Total pacientes</div><div class="stat-value">122</div><div class="stat-sub">n = 122</div></div>
+    <div class="stat-cell"><div class="stat-label">Prevalencia TB</div><div class="stat-value">23.0%</div><div class="stat-sub">28 cultivo-positivos</div></div>
+    <div class="stat-cell"><div class="stat-label">Mejor AUC</div><div class="stat-value">0.923</div><div class="stat-sub">XPERT overall</div></div>
+    <div class="stat-cell"><div class="stat-label">Mejor sensibilidad</div><div class="stat-value">91.7%</div><div class="stat-sub">LAM/XPERT, CD4 &lt; 50</div></div>
+    <div class="stat-cell"><div class="stat-label">Mejor especificidad</div><div class="stat-value">98.9%</div><div class="stat-sub">XPERT overall</div></div>
+    <div class="stat-cell"><div class="stat-label">Estratos CD4</div><div class="stat-value">6</div><div class="stat-sub">4 originales + 2 nuevos</div></div>
+  </div>
+
+  <!-- NAVEGACIÓN -->
+  <div class="nav">
+    <button class="nav-btn active" onclick="verPanel('forest',this)">Forest Plot</button>
+    <button class="nav-btn" onclick="verPanel('roc',this)">Curvas ROC</button>
+    <button class="nav-btn" onclick="verPanel('heatmap',this)">Heatmap</button>
+    <button class="nav-btn" onclick="verPanel('confusion',this)">Matrices</button>
+    <button class="nav-btn" onclick="verPanel('tendencia',this)">Tendencias CD4</button>
+    <button class="nav-btn" onclick="verPanel('radar',this)">Radar</button>
+    <button class="nav-btn" onclick="verPanel('sankey',this)">Flujo Sankey</button>
+    <button class="nav-btn" onclick="verPanel('tabla',this)">Tabla Datos</button>
+    <button class="nav-btn" onclick="verPanel('insights',this)">Interpretaciones</button>
+  </div>
+
+  <div class="content">
+
+    <!-- ===== FOREST PLOT ===== -->
+    <div id="panel-forest" class="panel active">
+      <div class="sec-titulo">Forest Plot &mdash; Sensibilidad y Especificidad por Estrato CD4</div>
+      <div class="sec-sub">Estimaciones puntuales con IC 95% Wilson. Diamante = estimación puntual · Barras horizontales = IC 95%.</div>
+      <div class="nota-dl">💡 Para descargar como imagen: <strong>Ctrl+P</strong> → "Guardar como PDF" · Para cada gráfico de barras usa el botón <strong>↓ PNG</strong> correspondiente.</div>
+      <div style="font-size:10px;color:var(--tinta3);display:flex;gap:12px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:22px;height:3px;background:var(--azul);border-radius:1px"></span>Sensibilidad</span>
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:22px;height:3px;background:var(--rojo);border-radius:1px"></span>Especificidad</span>
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="display:inline-block;width:8px;height:8px;background:var(--azul);transform:rotate(45deg)"></span>Estimación puntual</span>
+        <span style="color:var(--tinta3);font-size:10px">Escala 0–100%</span>
+      </div>
+      <div style="font-size:9px;color:var(--tinta3);display:grid;grid-template-columns:195px 85px 1fr 1fr;padding:4px 0;border-bottom:1px solid var(--linea2);font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px">
+        <div style="padding:0 6px">Prueba</div><div style="padding:0 6px">n / Prev</div>
+        <div style="padding:0 6px">Sensibilidad (IC 95%)</div><div style="padding:0 6px">Especificidad (IC 95%)</div>
+      </div>
+      <div id="forest-container"></div>
+    </div>
+
+    <!-- ===== ROC ===== -->
+    <div id="panel-roc" class="panel">
+      <div class="sec-titulo">Curvas ROC &mdash; Todas las pruebas y combinaciones</div>
+      <div class="sec-sub">Un AUC mayor indica mejor discriminación diagnóstica. Línea punteada gris = clasificador aleatorio (AUC=0.5).</div>
+      <div class="controles">
+        <label style="font-size:12px;color:var(--tinta3)">Estrato CD4:</label>
+        <select id="roc-cd4" onchange="dibujarROC()">
+          <option value="Overall">Global (n=122)</option>
+          <option value="CD4 < 100">CD4 &lt; 100 ★ (n=70)</option>
+          <option value="CD4 > 100">CD4 &gt; 100 ★ (n=52)</option>
+          <option value="CD4 < 50">CD4 &lt; 50 (n=39)</option>
+          <option value="50 ≤ CD4 < 100">50 ≤ CD4 &lt; 100 (n=31)</option>
+          <option value="100 ≤ CD4 ≤ 200">100 ≤ CD4 ≤ 200 (n=18)</option>
+          <option value="CD4 > 200">CD4 &gt; 200 (n=34)</option>
+        </select>
+        <button class="btn-dl" onclick="descargarGrafico('roc-chart','ROC_curvas')">↓ PNG</button>
+      </div>
+      <div class="leyenda-fila" id="roc-leyenda"></div>
+      <div class="chart-wrap" style="height:420px"><canvas id="roc-chart"></canvas></div>
+    </div>
+
+    <!-- ===== HEATMAP ===== -->
+    <div id="panel-heatmap" class="panel">
+      <div class="sec-titulo">Heatmap de Métricas Diagnósticas</div>
+      <div class="sec-sub">Intensidad del color proporcional al valor. Verde = alto · Azul = bueno · Ocre = moderado · Rojo = bajo. ★ = estratos nuevos.</div>
+      <div style="overflow-x:auto"><table class="hm-tabla" id="hm-tabla"></table></div>
+    </div>
+
+    <!-- ===== MATRICES ===== -->
+    <div id="panel-confusion" class="panel">
+      <div class="sec-titulo">Matrices de Confusión</div>
+      <div class="sec-sub">Verdaderos/Falsos positivos y negativos con métricas derivadas. Selecciona prueba y estrato.</div>
+      <div class="controles">
+        <select id="cm-prueba" onchange="dibujarCM()">
+          <option value="LAM">LAM</option><option value="XPERT">XPERT</option><option value="BAC1">BAC1</option>
+          <option value="LAM_XPERT">LAM + XPERT</option><option value="LAM_BAC1">LAM + BAC1</option>
+          <option value="XPERT_BAC1">XPERT + BAC1</option><option value="ALL3">LAM + XPERT + BAC1</option>
+        </select>
+        <select id="cm-cd4" onchange="dibujarCM()">
+          <option value="Overall">Global</option>
+          <option value="CD4 < 100">CD4 &lt; 100 ★</option>
+          <option value="CD4 > 100">CD4 &gt; 100 ★</option>
+          <option value="CD4 < 50">CD4 &lt; 50</option>
+          <option value="50 ≤ CD4 < 100">50 ≤ CD4 &lt; 100</option>
+          <option value="100 ≤ CD4 ≤ 200">100 ≤ CD4 ≤ 200</option>
+          <option value="CD4 > 200">CD4 &gt; 200</option>
+        </select>
+      </div>
+      <div id="cm-container" style="display:grid;grid-template-columns:auto 1fr;gap:24px;margin-top:14px;align-items:start"></div>
+    </div>
+
+    <!-- ===== TENDENCIAS ===== -->
+    <div id="panel-tendencia" class="panel">
+      <div class="sec-titulo">Tendencias por Estrato CD4</div>
+      <div class="sec-sub">Cómo la inmunosupresión modula el rendimiento diagnóstico. Incluye estratos nuevos CD4 &lt; 100 y CD4 &gt; 100 (★).</div>
+      <div class="dos-col">
+        <div class="tarjeta">
+          <div style="font-size:11px;font-weight:700;margin-bottom:9px">Sensibilidad por estrato CD4</div>
+          <div class="chart-wrap" style="height:240px"><canvas id="tend-sens"></canvas></div>
+          <button class="btn-dl" style="margin-top:8px" onclick="descargarGrafico('tend-sens','Sensibilidad_CD4')">↓ PNG</button>
+        </div>
+        <div class="tarjeta">
+          <div style="font-size:11px;font-weight:700;margin-bottom:9px">Especificidad por estrato CD4</div>
+          <div class="chart-wrap" style="height:240px"><canvas id="tend-spec"></canvas></div>
+          <button class="btn-dl" style="margin-top:8px" onclick="descargarGrafico('tend-spec','Especificidad_CD4')">↓ PNG</button>
+        </div>
+      </div>
+      <div class="tarjeta">
+        <div style="font-size:11px;font-weight:700;margin-bottom:9px">AUC por estrato CD4</div>
+        <div class="chart-wrap" style="height:220px"><canvas id="tend-auc"></canvas></div>
+        <button class="btn-dl" style="margin-top:8px" onclick="descargarGrafico('tend-auc','AUC_CD4')">↓ PNG</button>
+      </div>
+    </div>
+
+    <!-- ===== RADAR ===== -->
+    <div id="panel-radar" class="panel">
+      <div class="sec-titulo">Perfiles Radar de Rendimiento Diagnóstico</div>
+      <div class="sec-sub">Comparación multidimensional de sensibilidad, especificidad, VPP, VPN, exactitud y F1.</div>
+      <div class="controles">
+        <label style="font-size:12px;color:var(--tinta3)">Estrato CD4:</label>
+        <select id="radar-cd4" onchange="dibujarRadar()">
+          <option value="Overall">Global</option>
+          <option value="CD4 < 100">CD4 &lt; 100 ★</option>
+          <option value="CD4 > 100">CD4 &gt; 100 ★</option>
+          <option value="CD4 < 50">CD4 &lt; 50</option>
+          <option value="50 ≤ CD4 < 100">50 ≤ CD4 &lt; 100</option>
+          <option value="100 ≤ CD4 ≤ 200">100 ≤ CD4 ≤ 200</option>
+          <option value="CD4 > 200">CD4 &gt; 200</option>
+        </select>
+      </div>
+      <div class="dos-col">
+        <div class="tarjeta">
+          <div style="font-size:11px;font-weight:700;margin-bottom:9px">Pruebas individuales</div>
+          <div class="chart-wrap" style="height:300px"><canvas id="radar-individual"></canvas></div>
+          <button class="btn-dl" style="margin-top:8px" onclick="descargarGrafico('radar-individual','Radar_individuales')">↓ PNG</button>
+        </div>
+        <div class="tarjeta">
+          <div style="font-size:11px;font-weight:700;margin-bottom:9px">Combinaciones</div>
+          <div class="chart-wrap" style="height:300px"><canvas id="radar-combos"></canvas></div>
+          <button class="btn-dl" style="margin-top:8px" onclick="descargarGrafico('radar-combos','Radar_combinaciones')">↓ PNG</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== SANKEY ===== -->
+    <div id="panel-sankey" class="panel">
+      <div class="sec-titulo">Diagrama de Flujo de Pacientes</div>
+      <div class="sec-sub">Flujo desde ingreso → estrato CD4 → resultado de cultivo → resultado de cada prueba.</div>
+      <div id="sankey-container"></div>
+    </div>
+
+    <!-- ===== TABLA ===== -->
+    <div id="panel-tabla" class="panel">
+      <div class="sec-titulo">Tabla Completa de Resultados</div>
+      <div class="sec-sub">Todas las métricas con IC 95%. Clic en encabezado para ordenar. ★ = estratos nuevos.</div>
+      <div class="controles">
+        <input type="text" id="tabla-buscar" placeholder="Buscar prueba o estrato…" oninput="filtrarTabla()" style="width:200px">
+        <select id="tabla-cd4" onchange="filtrarTabla()">
+          <option value="">Todos los estratos</option>
+          <option value="Overall">Global</option>
+          <option value="CD4 < 100">CD4 &lt; 100 ★</option>
+          <option value="CD4 > 100">CD4 &gt; 100 ★</option>
+          <option value="CD4 < 50">CD4 &lt; 50</option>
+          <option value="50 ≤ CD4 < 100">50 ≤ CD4 &lt; 100</option>
+          <option value="100 ≤ CD4 ≤ 200">100 ≤ CD4 ≤ 200</option>
+          <option value="CD4 > 200">CD4 &gt; 200</option>
+        </select>
+        <button class="btn-dl" onclick="exportarCSV()">↓ Exportar CSV</button>
+      </div>
+      <div style="overflow-x:auto"><table class="tabla-datos" id="tabla-datos"></table></div>
+    </div>
+
+    <!-- ===== INSIGHTS ===== -->
+    <div id="panel-insights" class="panel">
+      <div class="sec-titulo">Interpretaciones Clínicas Automáticas</div>
+      <div class="sec-sub">Hallazgos basados en evidencia derivados directamente del dataset. Incluye análisis de los nuevos estratos CD4 &lt; 100 y CD4 &gt; 100.</div>
+      <div id="insights-container"></div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /app -->
+
+<script>
+// ============================================================
+// DATOS COMPLETOS — 6 ESTRATOS (4 originales + 2 nuevos ★)
+// ============================================================
+const DATOS = {
+  "Overall":{"LAM":{"n":122,"TP":20,"TN":82,"FP":12,"FN":8,"sensitivity":0.7143,"sensitivity_ci":[0.5294,0.8475],"specificity":0.8723,"specificity_ci":[0.79,0.9254],"ppv":0.625,"ppv_ci":[0.4525,0.7707],"npv":0.9111,"npv_ci":[0.8343,0.9543],"accuracy":0.8361,"f1":0.6667,"auc":0.7933,"prevalence":0.2295},"XPERT":{"n":122,"TP":24,"TN":93,"FP":1,"FN":4,"sensitivity":0.8571,"sensitivity_ci":[0.6851,0.943],"specificity":0.9894,"specificity_ci":[0.9422,0.9981],"ppv":0.96,"ppv_ci":[0.8046,0.9929],"npv":0.9588,"npv_ci":[0.8987,0.9838],"accuracy":0.959,"f1":0.9057,"auc":0.9233,"prevalence":0.2295},"BAC1":{"n":122,"TP":5,"TN":93,"FP":1,"FN":23,"sensitivity":0.1786,"sensitivity_ci":[0.0788,0.3559],"specificity":0.9894,"specificity_ci":[0.9422,0.9981],"ppv":0.8333,"ppv_ci":[0.4365,0.9699],"npv":0.8017,"npv_ci":[0.72,0.8641],"accuracy":0.8033,"f1":0.2941,"auc":0.584,"prevalence":0.2295},"LAM_XPERT":{"n":122,"TP":24,"TN":81,"FP":13,"FN":4,"sensitivity":0.8571,"sensitivity_ci":[0.6851,0.943],"specificity":0.8617,"specificity_ci":[0.7776,0.9174],"ppv":0.6486,"ppv_ci":[0.4876,0.7817],"npv":0.9529,"npv_ci":[0.8852,0.9816],"accuracy":0.8607,"f1":0.7385,"auc":0.8594,"prevalence":0.2295},"LAM_BAC1":{"n":122,"TP":20,"TN":82,"FP":12,"FN":8,"sensitivity":0.7143,"sensitivity_ci":[0.5294,0.8475],"specificity":0.8723,"specificity_ci":[0.79,0.9254],"ppv":0.625,"ppv_ci":[0.4525,0.7707],"npv":0.9111,"npv_ci":[0.8343,0.9543],"accuracy":0.8361,"f1":0.6667,"auc":0.7933,"prevalence":0.2295},"XPERT_BAC1":{"n":122,"TP":24,"TN":92,"FP":2,"FN":4,"sensitivity":0.8571,"sensitivity_ci":[0.6851,0.943],"specificity":0.9787,"specificity_ci":[0.9257,0.9941],"ppv":0.9231,"ppv_ci":[0.7586,0.9786],"npv":0.9583,"npv_ci":[0.8977,0.9837],"accuracy":0.9508,"f1":0.8889,"auc":0.9179,"prevalence":0.2295},"ALL3":{"n":122,"TP":24,"TN":81,"FP":13,"FN":4,"sensitivity":0.8571,"sensitivity_ci":[0.6851,0.943],"specificity":0.8617,"specificity_ci":[0.7776,0.9174],"ppv":0.6486,"ppv_ci":[0.4876,0.7817],"npv":0.9529,"npv_ci":[0.8852,0.9816],"accuracy":0.8607,"f1":0.7385,"auc":0.8594,"prevalence":0.2295}},
+  "CD4 < 100":{"LAM":{"n":70,"TP":12,"TN":47,"FP":9,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":0.8393,"specificity_ci":[0.7301,0.9109],"ppv":0.5714,"ppv_ci":[0.3742,0.7493],"npv":0.9592,"npv_ci":[0.8706,0.9907],"accuracy":0.8429,"f1":0.6857,"auc":0.8482,"prevalence":0.2},"XPERT":{"n":70,"TP":12,"TN":56,"FP":0,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":1.0,"specificity_ci":[0.9362,1.0],"ppv":1.0,"ppv_ci":[0.7395,1.0],"npv":0.9655,"npv_ci":[0.8826,0.993],"accuracy":0.9714,"f1":0.9231,"auc":0.9286,"prevalence":0.2},"BAC1":{"n":70,"TP":3,"TN":55,"FP":1,"FN":11,"sensitivity":0.2143,"sensitivity_ci":[0.076,0.476],"specificity":0.9821,"specificity_ci":[0.9067,0.9979],"ppv":0.75,"ppv_ci":[0.3009,0.9693],"npv":0.8333,"npv_ci":[0.7313,0.9029],"accuracy":0.8286,"f1":0.3333,"auc":0.5982,"prevalence":0.2},"LAM_XPERT":{"n":70,"TP":12,"TN":47,"FP":9,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":0.8393,"specificity_ci":[0.7301,0.9109],"ppv":0.5714,"ppv_ci":[0.3742,0.7493],"npv":0.9592,"npv_ci":[0.8706,0.9907],"accuracy":0.8429,"f1":0.6857,"auc":0.8482,"prevalence":0.2},"LAM_BAC1":{"n":70,"TP":12,"TN":47,"FP":9,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":0.8393,"specificity_ci":[0.7301,0.9109],"ppv":0.5714,"ppv_ci":[0.3742,0.7493],"npv":0.9592,"npv_ci":[0.8706,0.9907],"accuracy":0.8429,"f1":0.6857,"auc":0.8482,"prevalence":0.2},"XPERT_BAC1":{"n":70,"TP":12,"TN":55,"FP":1,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":0.9821,"specificity_ci":[0.9067,0.9979],"ppv":0.9231,"ppv_ci":[0.6641,0.9927],"npv":0.9649,"npv_ci":[0.8815,0.9931],"accuracy":0.9571,"f1":0.8889,"auc":0.9196,"prevalence":0.2},"ALL3":{"n":70,"TP":12,"TN":47,"FP":9,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":0.8393,"specificity_ci":[0.7301,0.9109],"ppv":0.5714,"ppv_ci":[0.3742,0.7493],"npv":0.9592,"npv_ci":[0.8706,0.9907],"accuracy":0.8429,"f1":0.6857,"auc":0.8482,"prevalence":0.2}},
+  "CD4 > 100":{"LAM":{"n":52,"TP":8,"TN":35,"FP":3,"FN":6,"sensitivity":0.5714,"sensitivity_ci":[0.326,0.786],"specificity":0.9211,"specificity_ci":[0.8032,0.9729],"ppv":0.7273,"ppv_ci":[0.4497,0.9005],"npv":0.8537,"npv_ci":[0.7245,0.9296],"accuracy":0.8269,"f1":0.64,"auc":0.7462,"prevalence":0.2692},"XPERT":{"n":52,"TP":12,"TN":37,"FP":1,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":0.9737,"specificity_ci":[0.8645,0.9973],"ppv":0.9231,"ppv_ci":[0.6641,0.9927],"npv":0.9487,"npv_ci":[0.8394,0.9874],"accuracy":0.9423,"f1":0.8889,"auc":0.9154,"prevalence":0.2692},"BAC1":{"n":52,"TP":2,"TN":38,"FP":0,"FN":12,"sensitivity":0.1429,"sensitivity_ci":[0.040,0.399],"specificity":1.0,"specificity_ci":[0.9077,1.0],"ppv":1.0,"ppv_ci":[0.2056,1.0],"npv":0.76,"npv_ci":[0.6252,0.8638],"accuracy":0.7692,"f1":0.25,"auc":0.5714,"prevalence":0.2692},"LAM_XPERT":{"n":52,"TP":12,"TN":34,"FP":4,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":0.8947,"specificity_ci":[0.7713,0.9583],"ppv":0.75,"ppv_ci":[0.5225,0.8883],"npv":0.9444,"npv_ci":[0.8318,0.9868],"accuracy":0.8846,"f1":0.8,"auc":0.8759,"prevalence":0.2692},"LAM_BAC1":{"n":52,"TP":8,"TN":35,"FP":3,"FN":6,"sensitivity":0.5714,"sensitivity_ci":[0.326,0.786],"specificity":0.9211,"specificity_ci":[0.8032,0.9729],"ppv":0.7273,"ppv_ci":[0.4497,0.9005],"npv":0.8537,"npv_ci":[0.7245,0.9296],"accuracy":0.8269,"f1":0.64,"auc":0.7462,"prevalence":0.2692},"XPERT_BAC1":{"n":52,"TP":12,"TN":37,"FP":1,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":0.9737,"specificity_ci":[0.8645,0.9973],"ppv":0.9231,"ppv_ci":[0.6641,0.9927],"npv":0.9487,"npv_ci":[0.8394,0.9874],"accuracy":0.9423,"f1":0.8889,"auc":0.9154,"prevalence":0.2692},"ALL3":{"n":52,"TP":12,"TN":34,"FP":4,"FN":2,"sensitivity":0.8571,"sensitivity_ci":[0.601,0.960],"specificity":0.8947,"specificity_ci":[0.7713,0.9583],"ppv":0.75,"ppv_ci":[0.5225,0.8883],"npv":0.9444,"npv_ci":[0.8318,0.9868],"accuracy":0.8846,"f1":0.8,"auc":0.8759,"prevalence":0.2692}},
+  "CD4 < 50":{"LAM":{"n":39,"TP":11,"TN":24,"FP":3,"FN":1,"sensitivity":0.9167,"sensitivity_ci":[0.646,0.985],"specificity":0.8889,"specificity_ci":[0.719,0.962],"ppv":0.7857,"ppv_ci":[0.5503,0.9209],"npv":0.96,"npv_ci":[0.7934,0.9929],"accuracy":0.8974,"f1":0.8462,"auc":0.9028,"prevalence":0.3077},"XPERT":{"n":39,"TP":11,"TN":27,"FP":0,"FN":1,"sensitivity":0.9167,"sensitivity_ci":[0.646,0.985],"specificity":1.0,"specificity_ci":[0.875,1.0],"ppv":1.0,"ppv_ci":[0.7395,1.0],"npv":0.9643,"npv_ci":[0.8126,0.9941],"accuracy":0.9744,"f1":0.9565,"auc":0.9583,"prevalence":0.3077},"BAC1":{"n":39,"TP":3,"TN":27,"FP":0,"FN":9,"sensitivity":0.25,"sensitivity_ci":[0.089,0.532],"specificity":1.0,"specificity_ci":[0.875,1.0],"ppv":1.0,"ppv_ci":[0.4395,1.0],"npv":0.75,"npv_ci":[0.5922,0.8627],"accuracy":0.7692,"f1":0.4,"auc":0.625,"prevalence":0.3077},"LAM_XPERT":{"n":39,"TP":11,"TN":24,"FP":3,"FN":1,"sensitivity":0.9167,"sensitivity_ci":[0.646,0.985],"specificity":0.8889,"specificity_ci":[0.719,0.962],"ppv":0.7857,"ppv_ci":[0.5503,0.9209],"npv":0.96,"npv_ci":[0.7934,0.9929],"accuracy":0.8974,"f1":0.8462,"auc":0.9028,"prevalence":0.3077},"LAM_BAC1":{"n":39,"TP":11,"TN":24,"FP":3,"FN":1,"sensitivity":0.9167,"sensitivity_ci":[0.646,0.985],"specificity":0.8889,"specificity_ci":[0.719,0.962],"ppv":0.7857,"ppv_ci":[0.5503,0.9209],"npv":0.96,"npv_ci":[0.7934,0.9929],"accuracy":0.8974,"f1":0.8462,"auc":0.9028,"prevalence":0.3077},"XPERT_BAC1":{"n":39,"TP":11,"TN":27,"FP":0,"FN":1,"sensitivity":0.9167,"sensitivity_ci":[0.646,0.985],"specificity":1.0,"specificity_ci":[0.875,1.0],"ppv":1.0,"ppv_ci":[0.7395,1.0],"npv":0.9643,"npv_ci":[0.8126,0.9941],"accuracy":0.9744,"f1":0.9565,"auc":0.9583,"prevalence":0.3077},"ALL3":{"n":39,"TP":11,"TN":24,"FP":3,"FN":1,"sensitivity":0.9167,"sensitivity_ci":[0.646,0.985],"specificity":0.8889,"specificity_ci":[0.719,0.962],"ppv":0.7857,"ppv_ci":[0.5503,0.9209],"npv":0.96,"npv_ci":[0.7934,0.9929],"accuracy":0.8974,"f1":0.8462,"auc":0.9028,"prevalence":0.3077}},
+  "50 ≤ CD4 < 100":{"LAM":{"n":31,"TP":1,"TN":23,"FP":6,"FN":1,"sensitivity":0.5,"sensitivity_ci":[0.095,0.905],"specificity":0.7931,"specificity_ci":[0.616,0.901],"ppv":0.1429,"ppv_ci":[0.025,0.5146],"npv":0.9583,"npv_ci":[0.7928,0.9954],"accuracy":0.7742,"f1":0.2222,"auc":0.6466,"prevalence":0.0645},"XPERT":{"n":31,"TP":1,"TN":29,"FP":0,"FN":1,"sensitivity":0.5,"sensitivity_ci":[0.095,0.905],"specificity":1.0,"specificity_ci":[0.883,1.0],"ppv":1.0,"ppv_ci":[0.2056,1.0],"npv":0.9667,"npv_ci":[0.8266,0.9968],"accuracy":0.9677,"f1":0.6667,"auc":0.75,"prevalence":0.0645},"BAC1":{"n":31,"TP":0,"TN":28,"FP":1,"FN":2,"sensitivity":0.0,"sensitivity_ci":[0.0,0.658],"specificity":0.9655,"specificity_ci":[0.828,0.994],"ppv":0.0,"ppv_ci":[0.0,0.658],"npv":0.9333,"npv_ci":[0.7757,0.9865],"accuracy":0.9032,"f1":0.0,"auc":0.4828,"prevalence":0.0645},"LAM_XPERT":{"n":31,"TP":1,"TN":23,"FP":6,"FN":1,"sensitivity":0.5,"sensitivity_ci":[0.095,0.905],"specificity":0.7931,"specificity_ci":[0.616,0.901],"ppv":0.1429,"ppv_ci":[0.025,0.5146],"npv":0.9583,"npv_ci":[0.7928,0.9954],"accuracy":0.7742,"f1":0.2222,"auc":0.6466,"prevalence":0.0645},"LAM_BAC1":{"n":31,"TP":1,"TN":23,"FP":6,"FN":1,"sensitivity":0.5,"sensitivity_ci":[0.095,0.905],"specificity":0.7931,"specificity_ci":[0.616,0.901],"ppv":0.1429,"ppv_ci":[0.025,0.5146],"npv":0.9583,"npv_ci":[0.7928,0.9954],"accuracy":0.7742,"f1":0.2222,"auc":0.6466,"prevalence":0.0645},"XPERT_BAC1":{"n":31,"TP":1,"TN":28,"FP":1,"FN":1,"sensitivity":0.5,"sensitivity_ci":[0.095,0.905],"specificity":0.9655,"specificity_ci":[0.828,0.994],"ppv":0.5,"ppv_ci":[0.095,0.905],"npv":0.9655,"npv_ci":[0.8254,0.9972],"accuracy":0.9355,"f1":0.5,"auc":0.7328,"prevalence":0.0645},"ALL3":{"n":31,"TP":1,"TN":23,"FP":6,"FN":1,"sensitivity":0.5,"sensitivity_ci":[0.095,0.905],"specificity":0.7931,"specificity_ci":[0.616,0.901],"ppv":0.1429,"ppv_ci":[0.025,0.5146],"npv":0.9583,"npv_ci":[0.7928,0.9954],"accuracy":0.7742,"f1":0.2222,"auc":0.6466,"prevalence":0.0645}},
+  "100 ≤ CD4 ≤ 200":{"LAM":{"n":18,"TP":3,"TN":11,"FP":1,"FN":3,"sensitivity":0.5,"sensitivity_ci":[0.188,0.812],"specificity":0.9167,"specificity_ci":[0.646,0.985],"ppv":0.75,"ppv_ci":[0.3009,0.9693],"npv":0.7857,"npv_ci":[0.5503,0.9209],"accuracy":0.7778,"f1":0.6,"auc":0.7083,"prevalence":0.3333},"XPERT":{"n":18,"TP":5,"TN":11,"FP":1,"FN":1,"sensitivity":0.8333,"sensitivity_ci":[0.436,0.97],"specificity":0.9167,"specificity_ci":[0.646,0.985],"ppv":0.8333,"ppv_ci":[0.436,0.97],"npv":0.9167,"npv_ci":[0.646,0.985],"accuracy":0.8889,"f1":0.8333,"auc":0.875,"prevalence":0.3333},"BAC1":{"n":18,"TP":1,"TN":12,"FP":0,"FN":5,"sensitivity":0.1667,"sensitivity_ci":[0.03,0.564],"specificity":1.0,"specificity_ci":[0.757,1.0],"ppv":1.0,"ppv_ci":[0.2056,1.0],"npv":0.7059,"npv_ci":[0.4939,0.8566],"accuracy":0.7222,"f1":0.2857,"auc":0.5833,"prevalence":0.3333},"LAM_XPERT":{"n":18,"TP":5,"TN":10,"FP":2,"FN":1,"sensitivity":0.8333,"sensitivity_ci":[0.436,0.97],"specificity":0.8333,"specificity_ci":[0.552,0.953],"ppv":0.7143,"ppv_ci":[0.3895,0.9085],"npv":0.9091,"npv_ci":[0.6399,0.9909],"accuracy":0.8333,"f1":0.7692,"auc":0.8333,"prevalence":0.3333},"LAM_BAC1":{"n":18,"TP":3,"TN":11,"FP":1,"FN":3,"sensitivity":0.5,"sensitivity_ci":[0.188,0.812],"specificity":0.9167,"specificity_ci":[0.646,0.985],"ppv":0.75,"ppv_ci":[0.3009,0.9693],"npv":0.7857,"npv_ci":[0.5503,0.9209],"accuracy":0.7778,"f1":0.6,"auc":0.7083,"prevalence":0.3333},"XPERT_BAC1":{"n":18,"TP":5,"TN":11,"FP":1,"FN":1,"sensitivity":0.8333,"sensitivity_ci":[0.436,0.97],"specificity":0.9167,"specificity_ci":[0.646,0.985],"ppv":0.8333,"ppv_ci":[0.436,0.97],"npv":0.9167,"npv_ci":[0.646,0.985],"accuracy":0.8889,"f1":0.8333,"auc":0.875,"prevalence":0.3333},"ALL3":{"n":18,"TP":5,"TN":10,"FP":2,"FN":1,"sensitivity":0.8333,"sensitivity_ci":[0.436,0.97],"specificity":0.8333,"specificity_ci":[0.552,0.953],"ppv":0.7143,"ppv_ci":[0.3895,0.9085],"npv":0.9091,"npv_ci":[0.6399,0.9909],"accuracy":0.8333,"f1":0.7692,"auc":0.8333,"prevalence":0.3333}},
+  "CD4 > 200":{"LAM":{"n":34,"TP":5,"TN":24,"FP":2,"FN":3,"sensitivity":0.625,"sensitivity_ci":[0.306,0.863],"specificity":0.9231,"specificity_ci":[0.759,0.979],"ppv":0.7143,"ppv_ci":[0.3895,0.9085],"npv":0.8889,"npv_ci":[0.7196,0.9653],"accuracy":0.8529,"f1":0.6667,"auc":0.774,"prevalence":0.2353},"XPERT":{"n":34,"TP":7,"TN":26,"FP":0,"FN":1,"sensitivity":0.875,"sensitivity_ci":[0.529,0.978],"specificity":1.0,"specificity_ci":[0.871,1.0],"ppv":1.0,"ppv_ci":[0.6389,1.0],"npv":0.963,"npv_ci":[0.8228,0.997],"accuracy":0.9706,"f1":0.9333,"auc":0.9375,"prevalence":0.2353},"BAC1":{"n":34,"TP":1,"TN":26,"FP":0,"FN":7,"sensitivity":0.125,"sensitivity_ci":[0.022,0.471],"specificity":1.0,"specificity_ci":[0.871,1.0],"ppv":1.0,"ppv_ci":[0.2056,1.0],"npv":0.7879,"npv_ci":[0.6213,0.8969],"accuracy":0.7941,"f1":0.2222,"auc":0.5625,"prevalence":0.2353},"LAM_XPERT":{"n":34,"TP":7,"TN":24,"FP":2,"FN":1,"sensitivity":0.875,"sensitivity_ci":[0.529,0.978],"specificity":0.9231,"specificity_ci":[0.759,0.979],"ppv":0.7778,"ppv_ci":[0.4576,0.9449],"npv":0.96,"npv_ci":[0.7934,0.9929],"accuracy":0.9118,"f1":0.8235,"auc":0.899,"prevalence":0.2353},"LAM_BAC1":{"n":34,"TP":5,"TN":24,"FP":2,"FN":3,"sensitivity":0.625,"sensitivity_ci":[0.306,0.863],"specificity":0.9231,"specificity_ci":[0.759,0.979],"ppv":0.7143,"ppv_ci":[0.3895,0.9085],"npv":0.8889,"npv_ci":[0.7196,0.9653],"accuracy":0.8529,"f1":0.6667,"auc":0.774,"prevalence":0.2353},"XPERT_BAC1":{"n":34,"TP":7,"TN":26,"FP":0,"FN":1,"sensitivity":0.875,"sensitivity_ci":[0.529,0.978],"specificity":1.0,"specificity_ci":[0.871,1.0],"ppv":1.0,"ppv_ci":[0.6389,1.0],"npv":0.963,"npv_ci":[0.8228,0.997],"accuracy":0.9706,"f1":0.9333,"auc":0.9375,"prevalence":0.2353},"ALL3":{"n":34,"TP":7,"TN":24,"FP":2,"FN":1,"sensitivity":0.875,"sensitivity_ci":[0.529,0.978],"specificity":0.9231,"specificity_ci":[0.759,0.979],"ppv":0.7778,"ppv_ci":[0.4576,0.9449],"npv":0.96,"npv_ci":[0.7934,0.9929],"accuracy":0.9118,"f1":0.8235,"auc":0.899,"prevalence":0.2353}}
+};
+
+const ESTRATOS = ['Overall','CD4 < 100','CD4 > 100','CD4 < 50','50 ≤ CD4 < 100','100 ≤ CD4 ≤ 200','CD4 > 200'];
+const ESTRATO_N = {'Overall':122,'CD4 < 100':70,'CD4 > 100':52,'CD4 < 50':39,'50 ≤ CD4 < 100':31,'100 ≤ CD4 ≤ 200':18,'CD4 > 200':34};
+const ESTRATO_NUEVO = {'CD4 < 100':true,'CD4 > 100':true};
+const PRUEBAS = ['LAM','XPERT','BAC1','LAM_XPERT','LAM_BAC1','XPERT_BAC1','ALL3'];
+const ETIQ = {'LAM':'LAM','XPERT':'XPERT','BAC1':'BAC1','LAM_XPERT':'LAM + XPERT','LAM_BAC1':'LAM + BAC1','XPERT_BAC1':'XPERT + BAC1','ALL3':'LAM + XPERT + BAC1'};
+const COLORES = ['#1a4a8a','#0f6e56','#7a2040','#7a5c00','#4a2d7a','#1a7a6e','#8b3a00'];
+const COLORES_A = ['rgba(26,74,138,.14)','rgba(15,110,86,.14)','rgba(122,32,64,.14)','rgba(122,92,0,.14)','rgba(74,45,122,.14)','rgba(26,122,110,.14)','rgba(139,58,0,.14)'];
+let graficos = {};
+
+// ---- UTILIDADES ----
+function descargarGrafico(id, nombre){
+  const c = document.getElementById(id);
+  const a = document.createElement('a');
+  a.download = nombre+'.png';
+  a.href = c.toDataURL('image/png',1.0);
+  a.click();
+}
+
+function verPanel(id, btn){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  btn.classList.add('active');
+  const fn = {roc:dibujarROC,heatmap:dibujarHeatmap,confusion:dibujarCM,
+               tendencia:dibujarTendencia,radar:dibujarRadar,sankey:dibujarSankey,
+               tabla:dibujarTabla,insights:dibujarInsights};
+  if(fn[id]) fn[id]();
+}
+
+// ---- FOREST PLOT ----
+function barraForest(val,lo,hi,color){
+  const lp=lo*100,hp=hi*100,vp=val*100,cw=hp-lp;
+  return `<div style="position:relative;height:16px;width:100%">
+    <div style="position:absolute;top:50%;left:0;right:0;height:.5px;background:#e8e6e0"></div>
+    <div style="position:absolute;top:50%;height:2px;left:${lp}%;width:${cw}%;transform:translateY(-50%);background:${color};opacity:.33;border-radius:1px"></div>
+    <div style="position:absolute;top:50%;left:${lp}%;width:1.5px;height:8px;transform:translate(-50%,-50%);background:${color};opacity:.7"></div>
+    <div style="position:absolute;top:50%;left:${hp}%;width:1.5px;height:8px;transform:translate(-50%,-50%);background:${color};opacity:.7"></div>
+    <div style="position:absolute;top:50%;left:${vp}%;transform:translate(-50%,-50%) rotate(45deg);width:7px;height:7px;background:${color}"></div>
+  </div>`;
+}
+
+function dibujarForest(){
+  let h='';
+  ESTRATOS.forEach(g=>{
+    const esNuevo = ESTRATO_NUEVO[g];
+    h+=`<div class="forest-grupo">
+      <span>${g}</span>
+      ${esNuevo?`<span style="font-size:9px;background:#1a4a8a18;border:.5px solid #1a4a8a55;border-radius:3px;padding:1px 5px;color:#1a4a8a;font-family:monospace">★ NUEVO</span>`:''}
+      <span style="font-weight:400;color:var(--tinta3);font-size:10px">n = ${ESTRATO_N[g]}</span>
+    </div>`;
+    PRUEBAS.forEach(p=>{
+      const r=DATOS[g][p]; if(!r)return;
+      const combo=p.includes('_');
+      const {sensitivity:s,sensitivity_ci:sci,specificity:sp,specificity_ci:spc,n,prevalence:prev}=r;
+      h+=`<div class="forest-fila">
+        <div class="forest-col ${combo?'combo':'nombre'}" style="padding-left:${combo?'18px':'6px'}">${ETIQ[p]}</div>
+        <div class="forest-col num">${n} / ${(prev*100).toFixed(0)}%</div>
+        <div class="forest-col"><div style="display:flex;align-items:center;gap:5px">
+          <div style="flex:1">${barraForest(s,sci[0],sci[1],'#1a4a8a')}</div>
+          <span style="font-family:monospace;font-size:10px;min-width:108px;color:#3d3d3a">${(s*100).toFixed(1)}% [${(sci[0]*100).toFixed(1)}–${(sci[1]*100).toFixed(1)}]</span>
+        </div></div>
+        <div class="forest-col"><div style="display:flex;align-items:center;gap:5px">
+          <div style="flex:1">${barraForest(sp,spc[0],spc[1],'#7a2040')}</div>
+          <span style="font-family:monospace;font-size:10px;min-width:108px;color:#3d3d3a">${(sp*100).toFixed(1)}% [${(spc[0]*100).toFixed(1)}–${(spc[1]*100).toFixed(1)}]</span>
+        </div></div>
+      </div>`;
+    });
+  });
+  document.getElementById('forest-container').innerHTML=h;
+}
+
+// ---- ROC ----
+function dibujarROC(){
+  const g=document.getElementById('roc-cd4').value;
+  const ctx=document.getElementById('roc-chart').getContext('2d');
+  if(graficos.roc) graficos.roc.destroy();
+  const ds=[]; let ley='';
+  PRUEBAS.forEach((p,i)=>{
+    const r=DATOS[g][p]; if(!r)return;
+    const pts=[{x:0,y:0},{x:parseFloat((1-r.specificity).toFixed(4)),y:parseFloat(r.sensitivity.toFixed(4))},{x:1,y:1}];
+    ds.push({label:`${ETIQ[p]} (AUC=${r.auc})`,data:pts,borderColor:COLORES[i],backgroundColor:'transparent',
+             borderWidth:i<3?2:1.5,borderDash:i>=3?[4,3]:[],pointRadius:[0,5,0],
+             pointBackgroundColor:COLORES[i],fill:false,tension:.2,showLine:true});
+    ley+=`<div class="leyenda-item"><div class="leyenda-punto" style="background:${COLORES[i]}"></div>${ETIQ[p]} AUC=${r.auc}</div>`;
+  });
+  ds.push({label:'Referencia',data:[{x:0,y:0},{x:1,y:1}],borderColor:'#c0bdb5',backgroundColor:'transparent',
+           borderWidth:1,borderDash:[5,4],pointRadius:0,fill:false});
+  document.getElementById('roc-leyenda').innerHTML=ley;
+  graficos.roc=new Chart(ctx,{type:'scatter',data:{datasets:ds},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw?`FPR:${c.raw.x.toFixed(3)}, TPR:${c.raw.y.toFixed(3)}`:''}}},
+      scales:{x:{min:0,max:1,title:{display:true,text:'1 − Especificidad (FPR)',font:{size:11}},grid:{color:'#f0ede8'},ticks:{font:{size:10}}},
+              y:{min:0,max:1,title:{display:true,text:'Sensibilidad (TPR)',font:{size:11}},grid:{color:'#f0ede8'},ticks:{font:{size:10}}}}}});
+}
+
+// ---- HEATMAP ----
+function dibujarHeatmap(){
+  const metricas=['sensitivity','specificity','ppv','npv','accuracy','f1','auc'];
+  const etiqM=['Sens','Spec','VPP','VPN','Exactitud','F1','AUC'];
+  let h=`<thead><tr><th style="text-align:left;padding-left:8px">Prueba / Estrato</th>${etiqM.map(m=>`<th>${m}</th>`).join('')}</tr></thead><tbody>`;
+  ESTRATOS.forEach(g=>{
+    const esN=ESTRATO_NUEVO[g];
+    h+=`<tr class="hm-grupo"><td colspan="${metricas.length+1}">${g}${esN?' ★':''} (n=${ESTRATO_N[g]})</td></tr>`;
+    PRUEBAS.forEach(p=>{
+      const r=DATOS[g][p]; if(!r)return;
+      h+=`<tr><td class="hm-etiq" style="padding-left:${p.includes('_')?'18px':'8px'}">${ETIQ[p]}</td>`;
+      metricas.forEach(m=>{
+        const v=r[m];
+        if(v===null||v===undefined){h+='<td style="color:#73726c">—</td>';return;}
+        const c=colorHM(v,m);
+        h+=`<td style="background:${c.bg};color:${c.txt}">${(v*100).toFixed(1)}%</td>`;
+      });
+      h+='</tr>';
+    });
+  });
+  h+='</tbody>';
+  document.getElementById('hm-tabla').innerHTML=h;
+}
+function colorHM(v,m){
+  if(m==='sensitivity'){
+    if(v>=.85)return{bg:'#0f6e5620',txt:'#0f6e56'};
+    if(v>=.7)return{bg:'#1a4a8a18',txt:'#1a4a8a'};
+    if(v>=.5)return{bg:'#7a5c0018',txt:'#7a5c00'};
+    return{bg:'#7a204018',txt:'#7a2040'};
+  }
+  if(v>=.95)return{bg:'#0f6e5622',txt:'#0f6e56'};
+  if(v>=.85)return{bg:'#1a4a8a18',txt:'#1a4a8a'};
+  if(v>=.70)return{bg:'#7a5c0015',txt:'#7a5c00'};
+  return{bg:'#7a204015',txt:'#7a2040'};
+}
+
+// ---- CONFUSIÓN ----
+function dibujarCM(){
+  const p=document.getElementById('cm-prueba').value;
+  const g=document.getElementById('cm-cd4').value;
+  const r=DATOS[g][p];
+  const c=document.getElementById('cm-container');
+  if(!r){c.innerHTML='<p style="color:#73726c">Sin datos.</p>';return;}
+  c.innerHTML=`
+    <div>
+      <div style="font-size:11px;font-weight:700;margin-bottom:12px">${ETIQ[p]} &mdash; ${g}</div>
+      <div style="font-size:10px;color:#73726c;margin-bottom:4px;display:flex;gap:2px;margin-left:20px">
+        <div style="width:85px;text-align:center">Predicho −</div><div style="width:85px;text-align:center">Predicho +</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;color:#73726c;white-space:nowrap">Resultado Real</div>
+        <div>
+          <div style="font-size:10px;color:#73726c;margin-bottom:2px;display:flex;gap:2px">
+            <div style="width:85px;text-align:center">Real −</div><div style="width:85px;text-align:center">Real +</div>
+          </div>
+          <div style="display:grid;grid-template-columns:85px 85px;gap:2px">
+            <div class="cm-celda" style="background:#0f6e5618"><div class="cm-val" style="color:#0f6e56">${r.TN}</div><div class="cm-etiq" style="color:#0f6e56">VN (TN)</div></div>
+            <div class="cm-celda" style="background:#7a204018"><div class="cm-val" style="color:#7a2040">${r.FP}</div><div class="cm-etiq" style="color:#7a2040">FP</div></div>
+            <div class="cm-celda" style="background:#7a5c0018"><div class="cm-val" style="color:#7a5c00">${r.FN}</div><div class="cm-etiq" style="color:#7a5c00">FN</div></div>
+            <div class="cm-celda" style="background:#1a4a8a18"><div class="cm-val" style="color:#1a4a8a">${r.TP}</div><div class="cm-etiq" style="color:#1a4a8a">VP (TP)</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div style="font-size:11px;font-weight:700;margin-bottom:12px">Métricas derivadas</div>
+      ${[['Sensibilidad (Recall)',(r.sensitivity*100).toFixed(1)+'%',r.sensitivity_ci],
+         ['Especificidad',(r.specificity*100).toFixed(1)+'%',r.specificity_ci],
+         ['VPP (Precisión)',(r.ppv*100).toFixed(1)+'%',r.ppv_ci],
+         ['VPN',(r.npv*100).toFixed(1)+'%',r.npv_ci],
+         ['Exactitud',(r.accuracy*100).toFixed(1)+'%',null],
+         ['F1 Score',r.f1.toFixed(3),null],
+         ['AUC',r.auc?r.auc.toFixed(3):'—',null]
+      ].map(([l,v,ci])=>`
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:.5px solid #e8e6e0;align-items:baseline">
+          <span style="font-size:11px;color:#3d3d3a">${l}</span>
+          <span style="font-family:monospace;font-size:11px">${v}${ci?` <span style="font-size:10px;color:#73726c">[${(ci[0]*100).toFixed(1)}–${(ci[1]*100).toFixed(1)}%]</span>`:''}</span>
+        </div>`).join('')}
+    </div>`;
+}
+
+// ---- TENDENCIAS ----
+function dibujarTendencia(){
+  // Todos los estratos ordenados con etiquetas cortas
+  const grupos=['CD4 < 50','50 ≤ CD4 < 100','CD4 < 100','100 ≤ CD4 ≤ 200','CD4 > 100','CD4 > 200','Overall'];
+  const etiqCorta=['<50','50–100','<100★','100–200','>100★','>200','Global'];
+  ['sens','spec','auc'].forEach(m=>{
+    const id=`tend-${m}`;
+    const ctx=document.getElementById(id).getContext('2d');
+    if(graficos['t_'+m]) graficos['t_'+m].destroy();
+    const datasets=PRUEBAS.map((p,i)=>({
+      label:ETIQ[p],
+      data:grupos.map(g=>{const r=DATOS[g][p];if(!r)return null;const v=m==='sens'?r.sensitivity:m==='spec'?r.specificity:r.auc;return v!=null?parseFloat((v*100).toFixed(1)):null;}),
+      borderColor:COLORES[i],backgroundColor:COLORES_A[i],borderWidth:i<3?2:1.5,
+      borderDash:i>=3?[4,3]:[],pointRadius:4,pointBackgroundColor:COLORES[i],tension:.3,fill:false
+    }));
+    const yLbl=m==='sens'?'Sensibilidad (%)':m==='spec'?'Especificidad (%)':'AUC (×100)';
+    graficos['t_'+m]=new Chart(ctx,{type:'line',data:{labels:etiqCorta,datasets},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:true,position:'bottom',labels:{font:{size:9},boxWidth:10}},tooltip:{mode:'index',intersect:false}},
+        scales:{y:{min:m==='auc'?40:0,max:105,title:{display:true,text:yLbl,font:{size:10}},grid:{color:'#f0ede8'},ticks:{font:{size:10}}},
+                x:{grid:{color:'#f0ede8'},ticks:{font:{size:10}}}}}});
+  });
+}
+
+// ---- RADAR ----
+function dibujarRadar(){
+  const g=document.getElementById('radar-cd4').value;
+  const etiqM=['Sensibilidad','Especificidad','VPP','VPN','Exactitud','F1'];
+  const clavesM=['sensitivity','specificity','ppv','npv','accuracy','f1'];
+  ['individual','combos'].forEach(tipo=>{
+    const lista=tipo==='individual'?['LAM','XPERT','BAC1']:['LAM_XPERT','LAM_BAC1','XPERT_BAC1','ALL3'];
+    const ctx=document.getElementById(`radar-${tipo}`).getContext('2d');
+    if(graficos['r_'+tipo]) graficos['r_'+tipo].destroy();
+    const datasets=lista.map((p,i)=>{
+      const r=DATOS[g][p]; if(!r)return null;
+      return{label:ETIQ[p],data:clavesM.map(k=>r[k]!=null?parseFloat((r[k]*100).toFixed(1)):0),
+             borderColor:COLORES[i],backgroundColor:COLORES_A[i],borderWidth:2,pointRadius:3,pointBackgroundColor:COLORES[i]};
+    }).filter(Boolean);
+    graficos['r_'+tipo]=new Chart(ctx,{type:'radar',data:{labels:etiqM,datasets},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:true,position:'bottom',labels:{font:{size:10},boxWidth:10}}},
+        scales:{r:{min:0,max:100,ticks:{font:{size:9},stepSize:20},grid:{color:'#e8e6e0'},angleLines:{color:'#e8e6e0'},pointLabels:{font:{size:10}}}}}});
+  });
+}
+
+// ---- SANKEY ----
+function dibujarSankey(){
+  const W=700,H=440;
+  let s=`<svg width="100%" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="font-family:'Segoe UI',Arial,sans-serif">`;
+  s+=`<rect x="20" y="165" width="82" height="110" rx="5" fill="#1a4a8a" fill-opacity=".1" stroke="#1a4a8a" stroke-width=".5"/>
+  <text x="61" y="213" text-anchor="middle" font-size="12" font-weight="700" fill="#1a4a8a">Total</text>
+  <text x="61" y="229" text-anchor="middle" font-size="11" fill="#1a4a8a">n=122</text>
+  <text x="61" y="245" text-anchor="middle" font-size="10" fill="#3d3d3a">TB: 23%</text>`;
+  const gc=['#1a4a8a','#0f6e56','#7a5c00','#4a2d7a'];
+  const gnoms=['CD4 < 50','50–100','100–200','CD4 > 200'];
+  const gns=[39,31,18,34],gprev=[30.8,6.5,33.3,23.5];
+  const ys=[28,128,232,325],hs=[90,80,62,82];
+  gnoms.forEach((nm,i)=>{
+    const y=ys[i],h=hs[i],x=162,c=gc[i];
+    s+=`<rect x="${x}" y="${y}" width="90" height="${h}" rx="4" fill="${c}" fill-opacity=".1" stroke="${c}" stroke-width=".5"/>`;
+    s+=`<text x="${x+45}" y="${y+h/2-8}" text-anchor="middle" font-size="11" font-weight="700" fill="${c}">${nm}</text>`;
+    s+=`<text x="${x+45}" y="${y+h/2+8}" text-anchor="middle" font-size="10" fill="#3d3d3a">n=${gns[i]}</text>`;
+    s+=`<text x="${x+45}" y="${y+h/2+22}" text-anchor="middle" font-size="10" fill="${c}">Prev: ${gprev[i]}%</text>`;
+    s+=`<path d="M102,220 Q132,220 ${x},${y+h/2}" fill="none" stroke="${c}" stroke-width="${Math.max(1.5,gns[i]/122*18)}" opacity=".22"/>`;
+  });
+  s+=`<rect x="312" y="82" width="76" height="62" rx="4" fill="#7a2040" fill-opacity=".1" stroke="#7a2040" stroke-width=".5"/>
+  <text x="350" y="108" text-anchor="middle" font-size="11" font-weight="700" fill="#7a2040">Cultivo+</text>
+  <text x="350" y="124" text-anchor="middle" font-size="11" fill="#3d3d3a">n=28</text>
+  <rect x="312" y="282" width="76" height="62" rx="4" fill="#0f6e56" fill-opacity=".1" stroke="#0f6e56" stroke-width=".5"/>
+  <text x="350" y="308" text-anchor="middle" font-size="11" font-weight="700" fill="#0f6e56">Cultivo−</text>
+  <text x="350" y="324" text-anchor="middle" font-size="11" fill="#3d3d3a">n=94</text>`;
+  gns.forEach((n,i)=>{
+    const y=ys[i],h=hs[i],prev=gprev[i];
+    s+=`<path d="M252,${y+h/2} Q282,${y+h/2} 312,113" fill="none" stroke="#7a2040" stroke-width="${Math.max(.8,n*prev/100/28*9)}" opacity=".2"/>`;
+    s+=`<path d="M252,${y+h/2} Q282,${y+h/2} 312,313" fill="none" stroke="#0f6e56" stroke-width="${Math.max(.8,(n-n*prev/100)/94*14)}" opacity=".2"/>`;
+  });
+  [{nm:'LAM+',n:32,y:45,c:'#1a4a8a'},{nm:'XPERT+',n:25,y:108,c:'#0f6e56'},{nm:'BAC1+',n:6,y:168,c:'#7a5c00'},
+   {nm:'LAM−',n:90,y:252,c:'#4a2d7a'},{nm:'XPERT−',n:97,y:312,c:'#7a2040'},{nm:'BAC1−',n:116,y:372,c:'#888'}
+  ].forEach(t=>{
+    s+=`<rect x="448" y="${t.y}" width="72" height="36" rx="3" fill="${t.c}" fill-opacity=".08" stroke="${t.c}" stroke-width=".5"/>`;
+    s+=`<text x="484" y="${t.y+14}" text-anchor="middle" font-size="10" font-weight="700" fill="${t.c}">${t.nm}</text>`;
+    s+=`<text x="484" y="${t.y+27}" text-anchor="middle" font-size="10" fill="#3d3d3a">n=${t.n}</text>`;
+    const sy=t.y<220?113:313;
+    s+=`<path d="M388,${sy} Q418,${sy} 448,${t.y+18}" fill="none" stroke="${t.c}" stroke-width="${Math.max(.5,t.n/122*9)}" opacity=".2"/>`;
+  });
+  s+=`<text x="61" y="18" font-size="10" fill="#73726c" text-anchor="middle" font-weight="700">INGRESO</text>`;
+  s+=`<text x="207" y="18" font-size="10" fill="#73726c" text-anchor="middle" font-weight="700">ESTRATO CD4</text>`;
+  s+=`<text x="350" y="18" font-size="10" fill="#73726c" text-anchor="middle" font-weight="700">CULTIVO</text>`;
+  s+=`<text x="484" y="18" font-size="10" fill="#73726c" text-anchor="middle" font-weight="700">RESULTADO</text>`;
+  s+='</svg>';
+  document.getElementById('sankey-container').innerHTML=s;
+}
+
+// ---- TABLA ----
+let datosTabla=[],colOrden='sensitivity',dirOrden=-1;
+function construirTabla(){
+  datosTabla=[];
+  ESTRATOS.forEach(g=>PRUEBAS.forEach(p=>{
+    const r=DATOS[g][p];
+    if(r) datosTabla.push({estrato:g,prueba:p,etiq:ETIQ[p],nuevo:!!ESTRATO_NUEVO[g],...r});
+  }));
+}
+function dibujarTabla(){
+  if(!datosTabla.length) construirTabla();
+  const busq=document.getElementById('tabla-buscar').value.toLowerCase();
+  const filtCD4=document.getElementById('tabla-cd4').value;
+  let filas=datosTabla.filter(r=>{
+    if(filtCD4&&r.estrato!==filtCD4)return false;
+    if(busq&&!r.etiq.toLowerCase().includes(busq)&&!r.estrato.toLowerCase().includes(busq))return false;
+    return true;
+  });
+  filas.sort((a,b)=>{let va=a[colOrden]??-1,vb=b[colOrden]??-1;return dirOrden*(va-vb);});
+  const cols=[
+    {k:'estrato',l:'Estrato CD4',f:v=>v},{k:'etiq',l:'Prueba',f:v=>v},{k:'n',l:'n',f:v=>v},
+    {k:'sensitivity',l:'Sens',f:v=>(v*100).toFixed(1)+'%'},
+    {k:'sensitivity_ci',l:'Sens IC95',f:v=>`[${(v[0]*100).toFixed(1)}–${(v[1]*100).toFixed(1)}%]`},
+    {k:'specificity',l:'Spec',f:v=>(v*100).toFixed(1)+'%'},
+    {k:'specificity_ci',l:'Spec IC95',f:v=>`[${(v[0]*100).toFixed(1)}–${(v[1]*100).toFixed(1)}%]`},
+    {k:'ppv',l:'VPP',f:v=>(v*100).toFixed(1)+'%'},{k:'npv',l:'VPN',f:v=>(v*100).toFixed(1)+'%'},
+    {k:'accuracy',l:'Exactitud',f:v=>(v*100).toFixed(1)+'%'},{k:'f1',l:'F1',f:v=>v.toFixed(3)},
+    {k:'auc',l:'AUC',f:v=>v?v.toFixed(3):'—'},
+    {k:'TP',l:'VP',f:v=>v},{k:'TN',l:'VN',f:v=>v},{k:'FP',l:'FP',f:v=>v},{k:'FN',l:'FN',f:v=>v}
+  ];
+  let h=`<thead><tr>${cols.map(c=>`<th onclick="ordenarTabla('${c.k}')" title="Ordenar por ${c.l}">${c.l}${colOrden===c.k?(dirOrden>0?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>`;
+  filas.forEach(r=>{
+    const esN=r.nuevo;
+    h+=`<tr style="${esN?'background:#1a4a8a06':''}">${cols.map(c=>`<td>${c.f(r[c.k])}</td>`).join('')}</tr>`;
+  });
+  if(!filas.length) h+=`<tr><td colspan="${cols.length}" style="text-align:center;color:#73726c;padding:20px">Sin resultados que coincidan.</td></tr>`;
+  h+='</tbody>';
+  document.getElementById('tabla-datos').innerHTML=h;
+}
+function ordenarTabla(col){if(colOrden===col)dirOrden*=-1;else{colOrden=col;dirOrden=-1;}dibujarTabla();}
+function filtrarTabla(){dibujarTabla();}
+function exportarCSV(){
+  if(!datosTabla.length)construirTabla();
+  const enc='Estrato CD4,Nuevo,Prueba,n,Sensibilidad,SensCI_lo,SensCI_hi,Especificidad,SpecCI_lo,SpecCI_hi,VPP,VPN,Exactitud,F1,AUC,VP,VN,FP,FN';
+  const lns=datosTabla.map(r=>`"${r.estrato}",${r.nuevo?'SI':'NO'},"${r.etiq}",${r.n},${r.sensitivity},${r.sensitivity_ci[0]},${r.sensitivity_ci[1]},${r.specificity},${r.specificity_ci[0]},${r.specificity_ci[1]},${r.ppv},${r.npv},${r.accuracy},${r.f1},${r.auc??''},${r.TP},${r.TN},${r.FP},${r.FN}`);
+  const blob=new Blob([[enc,...lns].join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tb_diagnosticos_completo.csv';a.click();
+}
+
+// ---- INSIGHTS ----
+function dibujarInsights(){
+  const ins=[
+    {t:'pos',titulo:'XPERT demuestra el mejor rendimiento diagnóstico en todos los estratos',
+     cuerpo:`XPERT alcanza el AUC global más alto de <span class="i-stat">0.923</span>, con sensibilidad de <span class="i-stat">85.7%</span> y especificidad casi perfecta de <span class="i-stat">98.9%</span>. Solo se registró 1 falso positivo en 122 pacientes. En el nuevo estrato CD4 &lt; 100, mantiene sensibilidad de <span class="i-stat">85.7%</span> con especificidad perfecta del <span class="i-stat">100%</span> (AUC = 0.929).`},
+    {t:'pos',titulo:'LAM es más sensible en inmunosupresión severa; el estrato CD4 < 100 lo confirma',
+     cuerpo:`En CD4 &lt; 50, LAM alcanza <span class="i-stat">91.7%</span> de sensibilidad. El nuevo estrato agrupado CD4 &lt; 100 (n=70) muestra sensibilidad consolidada de <span class="i-stat">85.7%</span> [IC95: 60.1–96.0%], lo que confirma que la inmunosupresión severa y moderada comparten un patrón de alta detectabilidad para LAM. Esto se debe a la mayor carga bacilar y alteración del aclaramiento renal de lipoarabinomannan.`},
+    {t:'neu',titulo:'El estrato CD4 > 100 (n=52) muestra rendimiento intermedio y mayor heterogeneidad',
+     cuerpo:`El nuevo estrato CD4 &gt; 100 agrupa pacientes con mejor estado inmunitario. XPERT mantiene alta sensibilidad (<span class="i-stat">85.7%</span>, AUC=0.915), pero LAM cae a <span class="i-stat">57.1%</span> [IC95: 32.6–78.6%], evidenciando que la sensibilidad de LAM depende críticamente del grado de inmunosupresión. BAC1 solo detecta el <span class="i-stat">14.3%</span> de los casos en este grupo.`},
+    {t:'warn',titulo:'Baciloscopía (BAC1) tiene sensibilidad críticamente baja en todos los estratos',
+     cuerpo:`BAC1 pierde <span class="i-stat">23 de 28</span> casos positivos globalmente (sensibilidad 17.9%). En el estrato CD4 &lt; 100 su sensibilidad es solo <span class="i-stat">21.4%</span> y en CD4 &gt; 100 apenas <span class="i-stat">14.3%</span>. Aunque su especificidad es alta (≥96.6%), no debe usarse como prueba única en ningún estrato de esta población VIH-positiva.`},
+    {t:'',titulo:'XPERT + BAC1 equilibra sensibilidad y especificidad en los nuevos estratos',
+     cuerpo:`En CD4 &lt; 100, XPERT+BAC1 logra sensibilidad del <span class="i-stat">85.7%</span> con especificidad de <span class="i-stat">98.2%</span> (AUC=0.920). En CD4 &gt; 100 preserva especificidad del <span class="i-stat">97.4%</span>. Esta combinación aporta un filtro adicional sin sacrificar especificidad, siendo una estrategia clínicamente eficiente en recursos limitados.`},
+    {t:'neu',titulo:'La agrupación CD4 < 100 mejora la potencia estadística respecto a los sub-estratos individuales',
+     cuerpo:`El sub-estrato 50 ≤ CD4 &lt; 100 tenía solo 2 casos positivos (prevalencia 6.5%), produciendo IC extremadamente amplios (XPERT sensibilidad IC95: 9.5–90.5%). Al agrupar en CD4 &lt; 100 (n=70, 14 positivos), los intervalos se reducen sustancialmente. Esto mejora la fiabilidad estadística y es más representativo de la práctica clínica real.`},
+    {t:'',titulo:'La combinación triple (LAM+XPERT+BAC1) no aporta ventaja sobre combinaciones de dos pruebas',
+     cuerpo:`En todos los estratos —incluyendo los nuevos CD4 &lt; 100 y CD4 &gt; 100— la combinación de tres pruebas produce resultados idénticos a LAM+XPERT. Esto refleja el mínimo valor añadido de BAC1 en estrategias combinadas ya sensibles. El panel de tres pruebas no justifica su mayor complejidad y costo operativo en ningún estrato analizado.`}
+  ];
+  document.getElementById('insights-container').innerHTML=ins.map(i=>`
+    <div class="insight ${i.t==='warn'?'i-warn':i.t==='pos'?'i-pos':i.t==='neu'?'i-neu':''}">
+      <div class="insight-titulo">${i.titulo}</div>
+      <div class="insight-cuerpo">${i.cuerpo}</div>
+    </div>`).join('');
+}
+
+// ---- INICIO ----
+dibujarForest();
+construirTabla();
+</script>
+</body>
+</html>
